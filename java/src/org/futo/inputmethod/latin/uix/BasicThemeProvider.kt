@@ -30,6 +30,7 @@ import org.futo.inputmethod.keyboard.internal.KeyboardIconsSet
 import org.futo.inputmethod.latin.R
 import org.futo.inputmethod.latin.uix.actions.AllActions
 import org.futo.inputmethod.latin.uix.actions.AllActionsMap
+import org.futo.inputmethod.latin.uix.actions.currentIcon
 import org.futo.inputmethod.latin.uix.theme.AdvancedThemeMatcher
 import org.futo.inputmethod.latin.uix.theme.KeyBackground
 import org.futo.inputmethod.v2keyboard.Direction
@@ -394,12 +395,12 @@ class BasicThemeProvider(val context: Context, val colorScheme: KeyboardColorSch
 
         // Add by name (action_emoji)
         AllActionsMap.forEach { (i, it) ->
-            addIcon("action_${i}", it.icon, onKeyColor)
+            addIcon("action_${i}", it.currentIcon(context), onKeyColor)
         }
 
         // Add by id (action_0)
         AllActions.forEachIndexed { i, it ->
-            addIcon("action_${i}", it.icon, onKeyColor)
+            addIcon("action_${i}", it.currentIcon(context), onKeyColor)
         }
 
         if(!showKeyHints) {

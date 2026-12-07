@@ -73,3 +73,8 @@ val ANIMATE_BUBBLE = SettingsKey(
     key = booleanPreferencesKey("animate_bubble"),
     default = true
 )
+
+val USE_ALTERNATE_MODEL = SettingsKey(
+    key = booleanPreferencesKey("use_alternate_model_voice_input"),
+    default = false
+)

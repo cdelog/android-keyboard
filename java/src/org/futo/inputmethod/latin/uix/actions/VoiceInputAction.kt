@@ -1,6 +1,8 @@
 package org.futo.inputmethod.latin.uix.actions
 
+import android.content.Context
 import android.content.Intent
+import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -14,6 +16,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.traversalIndex
@@ -21,11 +24,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import org.futo.inputmethod.latin.ATLCompat
+import org.futo.inputmethod.latin.ActiveSubtype
 import org.futo.inputmethod.latin.R
+import org.futo.inputmethod.latin.Subtypes
 import org.futo.inputmethod.latin.uix.ANIMATE_BUBBLE
 import org.futo.inputmethod.latin.uix.AUDIO_FOCUS
 import org.futo.inputmethod.latin.uix.Action
@@ -34,16 +40,20 @@ import org.futo.inputmethod.latin.uix.CAN_EXPAND_SPACE
 import org.futo.inputmethod.latin.uix.CloseResult
 import org.futo.inputmethod.latin.uix.DISALLOW_SYMBOLS
 import org.futo.inputmethod.latin.uix.ENABLE_SOUND
+import org.futo.inputmethod.latin.uix.FileKind
 import org.futo.inputmethod.latin.uix.KeyboardManagerForAction
 import org.futo.inputmethod.latin.uix.PREFER_BLUETOOTH
 import org.futo.inputmethod.latin.uix.PersistentActionState
 import org.futo.inputmethod.latin.uix.ResourceHelper
+import org.futo.inputmethod.latin.uix.USE_ALTERNATE_MODEL
 import org.futo.inputmethod.latin.uix.USE_PERSONAL_DICT
 import org.futo.inputmethod.latin.uix.USE_VAD_AUTOSTOP
 import org.futo.inputmethod.latin.uix.VERBOSE_PROGRESS
 import org.futo.inputmethod.latin.uix.getSetting
+import org.futo.inputmethod.latin.uix.getSettingFlow
 import org.futo.inputmethod.latin.uix.setSetting
 import org.futo.inputmethod.latin.uix.settings.SettingsActivity
+import org.futo.inputmethod.latin.uix.settings.useDataStoreValue
 import org.futo.inputmethod.latin.uix.utils.ModelOutputSanitizer
 import org.futo.inputmethod.latin.xlm.UserDictionaryObserver
 import org.futo.inputmethod.updates.openURI
@@ -115,7 +125,7 @@ class VoiceInputPersistentState(val manager: KeyboardManagerForAction) : Persist
 
 private class VoiceInputActionWindow(
     val manager: KeyboardManagerForAction, val state: VoiceInputPersistentState,
-    val model: ModelLoader, val locales: List<Locale>
+    val model: ModelLoader, val locales: List<Locale>, val isAlternateModel: Boolean
 ) : ActionWindow(), RecognizerViewListener {
     val context = manager.getContext()
 
@@ -203,7 +213,7 @@ private class VoiceInputActionWindow(
 
     @Composable
     override fun windowName(): String {
-        return stringResource(R.string.action_voice_input_title)
+        return stringResource(if(isAlternateModel) R.string.action_voice_input_alternate_title else R.string.action_voice_input_title)
     }
 
     @Composable
@@ -305,20 +315,66 @@ private class VoiceInputNoModelWindow(val locale: Locale) : ActionWindow() {
 val VoiceInputAction = Action(icon = R.drawable.mic_fill,
     name = R.string.action_voice_input_title,
     simplePressImpl = null,
+    altPressImpl = { manager, persistentState ->
+        val context = manager.getContext()
+        val locale = manager.getActiveLocales().firstOrNull() ?: Locale.ROOT
+
+        if(ResourceHelper.tryFindingVoiceInputModelForLocale(context, locale, FileKind.VoiceInputAlternate) == null) {
+            Toast.makeText(
+                context,
+                context.getString(R.string.action_voice_input_no_alternate_model_for_language_x, locale.getDisplayLanguage(locale)),
+                Toast.LENGTH_LONG
+            ).show()
+        } else {
+            val useAlternateModel = !context.getSetting(USE_ALTERNATE_MODEL)
+            manager.getLifecycleScope().launch {
+                context.setSetting(USE_ALTERNATE_MODEL, useAlternateModel)
+                // Unload the previous model so both are never held in memory at once
+                persistentState?.cleanUp()
+            }
+
+            Toast.makeText(
+                context,
+                context.getString(if(useAlternateModel) R.string.action_voice_input_switched_to_alternate_model else R.string.action_voice_input_switched_to_main_model),
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    },
     keepScreenAwake = true,
     persistentState = { VoiceInputPersistentState(it) },
     windowImpl = { manager, persistentState ->
         val locales = manager.getActiveLocales()
 
-        val model = ResourceHelper.tryFindingVoiceInputModelForLocale(manager.getContext(), locales.firstOrNull() ?: Locale.ROOT)
+        val alternateModel = if(manager.getContext().getSetting(USE_ALTERNATE_MODEL)) {
+            ResourceHelper.tryFindingVoiceInputModelForLocale(manager.getContext(), locales.firstOrNull() ?: Locale.ROOT, FileKind.VoiceInputAlternate)
+        } else {
+            null
+        }
+        val model = alternateModel ?: ResourceHelper.tryFindingVoiceInputModelForLocale(manager.getContext(), locales.firstOrNull() ?: Locale.ROOT)
 
         if(model == null) {
             VoiceInputNoModelWindow(locales.firstOrNull() ?: Locale.ROOT)
         } else {
             VoiceInputActionWindow(
                 manager = manager, state = persistentState as VoiceInputPersistentState,
-                locales = locales, model = model
+                locales = locales, model = model, isAlternateModel = alternateModel != null
             )
         }
     }
 )
+
+// Reads the DataStore directly, as the cached setting can lag right after a long-press
+fun Action.currentIcon(context: Context): Int {
+    if(this !== VoiceInputAction || !runBlocking { context.getSettingFlow(USE_ALTERNATE_MODEL).first() }) return icon
+    val locale = Subtypes.getLocale(Subtypes.getActiveSubtype(context))
+    return if(ResourceHelper.tryFindingVoiceInputModelForLocale(context, locale, FileKind.VoiceInputAlternate) != null) R.drawable.mic_fill_alternate else icon
+}
+
+@Composable
+fun Action.currentIcon(): Int {
+    if(this !== VoiceInputAction || LocalInspectionMode.current) return icon
+    val context = LocalContext.current
+    val useAlternateModel = useDataStoreValue(USE_ALTERNATE_MODEL)
+    val activeSubtype = useDataStoreValue(ActiveSubtype)
+    return remember(useAlternateModel, activeSubtype) { currentIcon(context) }
+}

@@ -226,16 +226,24 @@ fun ImportScreen(fileKind: FileKindAndInfo, onApply: (FileKindAndInfo, InputMeth
                     }
                 }
 
-                languages.forEach {
-                    NavigationItem(
-                        title = "${it.name} (${it.tag})",
-                        style = NavigationItemStyle.Misc,
-                        navigate = {
-                            importing.value = true
-                            importingLanguage.value = it.name
-                            onApply(fileKind, it.inputMethodSubtype)
-                        }
-                    )
+                val kinds = if(fileKind.kind == FileKind.VoiceInput) {
+                    listOf(FileKind.VoiceInput, FileKind.VoiceInputAlternate)
+                } else {
+                    listOf(fileKind.kind)
+                }
+
+                languages.forEach { language ->
+                    kinds.forEach { kind ->
+                        NavigationItem(
+                            title = "${language.name} (${language.tag})" + if(kind == FileKind.VoiceInputAlternate) " - ${kind.kindTitle(resources)}" else "",
+                            style = NavigationItemStyle.Misc,
+                            navigate = {
+                                importing.value = true
+                                importingLanguage.value = language.name
+                                onApply(fileKind.copy(kind = kind), language.inputMethodSubtype)
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -244,13 +252,14 @@ fun ImportScreen(fileKind: FileKindAndInfo, onApply: (FileKindAndInfo, InputMeth
 
 enum class FileKind {
     VoiceInput,
+    VoiceInputAlternate,
     Transformer,
     Dictionary,
     Invalid;
 
     fun getAddonUrlForLocale(locale: Locale?): String {
         return when(this) {
-            VoiceInput -> "https://keyboard.futo.tech/voice-input-models?locale=${locale?.toLanguageTag() ?: ""}"
+            VoiceInput, VoiceInputAlternate -> "https://keyboard.futo.tech/voice-input-models?locale=${locale?.toLanguageTag() ?: ""}"
             Transformer -> "https://keyboard.futo.tech/models?locale=${locale?.toLanguageTag() ?: ""}"
             Dictionary -> "https://keyboard.futo.tech/dictionaries?locale=${locale?.toLanguageTag() ?: ""}"
             Invalid -> "https://keyboard.futo.tech/"
@@ -261,6 +270,7 @@ enum class FileKind {
 fun FileKind.kindTitle(resources: Resources): String {
     return resources.getString(when(this) {
         FileKind.VoiceInput -> R.string.file_kind_voice_input_model
+        FileKind.VoiceInputAlternate -> R.string.file_kind_voice_input_alternate_model
         FileKind.Transformer -> R.string.file_kind_transformer_model
         FileKind.Dictionary -> R.string.file_kind_dictionary
         FileKind.Invalid -> R.string.file_kind_invalid_file
@@ -269,7 +279,7 @@ fun FileKind.kindTitle(resources: Resources): String {
 
 fun FileKind.icon(): Int {
     return when(this) {
-        FileKind.VoiceInput -> R.drawable.mic
+        FileKind.VoiceInput, FileKind.VoiceInputAlternate -> R.drawable.mic
         FileKind.Transformer -> R.drawable.cpu
         FileKind.Dictionary -> R.drawable.book
         FileKind.Invalid -> R.drawable.close
@@ -278,7 +288,7 @@ fun FileKind.icon(): Int {
 
 fun FileKind.extension(): String {
     return when(this) {
-        FileKind.VoiceInput -> ".bin"
+        FileKind.VoiceInput, FileKind.VoiceInputAlternate -> ".bin"
         FileKind.Transformer -> ".gguf"
         FileKind.Dictionary -> ".dict"
         FileKind.Invalid -> ""
@@ -568,9 +578,9 @@ object ResourceHelper {
         return file
     }
 
-    fun tryFindingVoiceInputModelForLocale(context: Context, locale: Locale): ModelLoader? {
-        val file = runBlocking { findFileForKind(context, locale, FileKind.VoiceInput) }
-            ?: return BuiltInVoiceInputFallbacks[locale.language]
+    fun tryFindingVoiceInputModelForLocale(context: Context, locale: Locale, kind: FileKind = FileKind.VoiceInput): ModelLoader? {
+        val file = runBlocking { findFileForKind(context, locale, kind) }
+            ?: return if(kind == FileKind.VoiceInput) BuiltInVoiceInputFallbacks[locale.language] else null
 
         return ModelFileFile(R.string.settings_external_model_name, file)
     }

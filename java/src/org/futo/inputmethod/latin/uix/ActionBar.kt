@@ -123,6 +123,7 @@ import org.futo.inputmethod.latin.suggestions.SuggestionStripViewListener
 import org.futo.inputmethod.latin.uix.actions.FavoriteActions
 import org.futo.inputmethod.latin.uix.actions.MoreActionsAction
 import org.futo.inputmethod.latin.uix.actions.PinnedActions
+import org.futo.inputmethod.latin.uix.actions.currentIcon
 import org.futo.inputmethod.latin.uix.actions.toActionList
 import org.futo.inputmethod.latin.uix.settings.useDataStore
 import org.futo.inputmethod.latin.uix.settings.useDataStoreValue
@@ -556,7 +557,7 @@ fun LazyItemScope.ActionItem(idx: Int, action: Action, onSelect: (Action) -> Uni
             onLongClick = action.altPressImpl?.let { { onLongSelect(action) } },
             onClick = { onSelect(action) }), contentAlignment = Center) {
         Icon(
-            painter = painterResource(id = action.icon),
+            painter = painterResource(id = action.currentIcon()),
             contentDescription = stringResource(action.name),
             tint = contentCol,
             modifier = Modifier.size(20.dp),
@@ -593,7 +594,7 @@ fun ActionItemSmall(action: Action, onSelect: (Action) -> Unit, onLongSelect: (A
         contentAlignment = Center
     ) {
         Icon(
-            painter = painterResource(id = action.icon),
+            painter = painterResource(id = action.currentIcon()),
             contentDescription = stringResource(action.name),
             tint = fgCol,
             modifier = Modifier.size(16.dp)

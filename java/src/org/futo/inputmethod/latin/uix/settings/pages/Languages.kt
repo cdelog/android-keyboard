@@ -253,6 +253,11 @@ fun LanguageSurface(
                         ?: stringResource(R.string.language_settings_resource_none)
                 ) { onConfigurableSelected(FileKind.VoiceInput) }
                 LanguageConfigurable(
+                    kind = FileKind.VoiceInputAlternate,
+                    selection = item.options.voiceInputAlternateModel
+                        ?: stringResource(R.string.language_settings_resource_none)
+                ) { onConfigurableSelected(FileKind.VoiceInputAlternate) }
+                LanguageConfigurable(
                     kind = FileKind.Dictionary,
                     selection = item.options.dictionary
                         ?: stringResource(R.string.language_settings_resource_none)
@@ -357,7 +362,8 @@ fun LanguageSurfacePreview() {
 data class LanguageOptions(
     val voiceInputModel: String?,
     val dictionary: String?,
-    val transformerModel: String?
+    val transformerModel: String?,
+    val voiceInputAlternateModel: String? = null
 )
 
 @Composable
@@ -392,13 +398,14 @@ fun ConfirmResourceActionDialog(
                 Text(
                     text = when (resourceKind) {
                         FileKind.VoiceInput -> stringResource(R.string.language_settings_resource_voice_input_selected)
+                        FileKind.VoiceInputAlternate -> stringResource(R.string.language_settings_resource_voice_input_alternate_selected)
                         FileKind.Transformer -> stringResource(R.string.language_settings_resource_transformer_selected)
                         FileKind.Dictionary -> stringResource(R.string.language_settings_resource_dictionary_selected)
                         FileKind.Invalid -> ""
                     } + if (!hasBuiltInFallback) {
                         "\n\n" +
                                 when (resourceKind) {
-                                    FileKind.VoiceInput -> stringResource(R.string.language_settings_resource_voice_input_selected_no_default_warning)
+                                    FileKind.VoiceInput, FileKind.VoiceInputAlternate -> stringResource(R.string.language_settings_resource_voice_input_selected_no_default_warning)
                                     FileKind.Transformer -> stringResource(R.string.language_settings_resource_transformer_selected_no_default_warning)
                                     FileKind.Dictionary -> stringResource(R.string.language_settings_resource_dictionary_selected_no_default_warning)
                                     FileKind.Invalid -> ""
@@ -411,6 +418,7 @@ fun ConfirmResourceActionDialog(
                 Text(
                     text = when (resourceKind) {
                         FileKind.VoiceInput -> stringResource(R.string.language_settings_resource_voice_input_selected_unset)
+                        FileKind.VoiceInputAlternate -> stringResource(R.string.language_settings_resource_voice_input_alternate_selected_unset)
                         FileKind.Transformer -> stringResource(R.string.language_settings_resource_transformer_selected_unset)
                         FileKind.Dictionary -> stringResource(R.string.language_settings_resource_dictionary_selected_unset)
                         FileKind.Invalid -> ""
@@ -658,6 +666,11 @@ fun LanguagesScreen(navController: NavHostController = rememberNavController()) 
                 context,
                 locale
             )?.name?.let { stringResource(it) }
+            val voiceInputAlternateModelName = ResourceHelper.tryFindingVoiceInputModelForLocale(
+                context,
+                locale,
+                FileKind.VoiceInputAlternate
+            )?.name?.let { stringResource(it) }
             val dictionaryName = runBlocking {
                 ResourceHelper.findKeyForLocaleAndKind(
                     context,
@@ -689,7 +702,8 @@ fun LanguagesScreen(navController: NavHostController = rememberNavController()) 
             val options = LanguageOptions(
                 voiceInputModel = voiceInputModelName,
                 dictionary = dictionaryName,
-                transformerModel = transformerName
+                transformerModel = transformerName,
+                voiceInputAlternateModel = voiceInputAlternateModelName
             )
 
 
